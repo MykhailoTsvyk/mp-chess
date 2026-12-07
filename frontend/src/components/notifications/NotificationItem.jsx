@@ -1,4 +1,5 @@
 import {useNotifications} from "../../context/NotificationContext.jsx"
+import {formatTime} from "../../utils/formatTime.js"
 
 // lookup table with how each notification type is shown, keys match backend/config/notificationTypes.js
 const NOTIFICATION_DISPLAY = {
@@ -19,20 +20,6 @@ const NOTIFICATION_DISPLAY = {
 }
 // other type from already defined
 const FALLBACK_DISPLAY = {text: () => "New notification", link: () => null}
-
-const relativeTime = new Intl.RelativeTimeFormat("en", {numeric: "auto"})
-
-function formatTime(createdAt) {
-    const seconds = Math.round((new Date(createdAt) - Date.now()) / 1000)
-    const units = [["day", 86400], ["hour", 3600], ["minute", 60]]
-
-    for (const [unit, size] of units) {
-        if (Math.abs(seconds) >= size) {
-            return relativeTime.format(Math.round(seconds / size), unit)
-        }
-    }
-    return "just now"
-}
 
 export default function NotificationItem({notification, onOpen}) {
     const display = NOTIFICATION_DISPLAY[notification.type] ?? FALLBACK_DISPLAY

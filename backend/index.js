@@ -11,6 +11,7 @@ import {registerSocketHandlers} from "./socket/socket.js";
 import {initTokenCleanupJob} from "./jobs/verificationTokens.job.js";
 import gameRoutes from "./routes/game.routes.js";
 import notificationRoutes from "./routes/notification.routes.js"
+import friendshipRoutes from "./routes/friendship.routes.js"
 
 const app = express()
 const port = process.env.PORT || 3000
@@ -29,6 +30,7 @@ app.use(cookieParser())
 app.use("/api", userRoutes)
 app.use("/api", gameRoutes)
 app.use("/api/notifications", notificationRoutes)
+app.use("/api", friendshipRoutes)
 
 // in production this server also serves the built React app (one domain, so the refresh cookie just works)
 if (process.env.NODE_ENV === "production") {
