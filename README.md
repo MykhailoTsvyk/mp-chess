@@ -1,6 +1,6 @@
 # Real-Time Multiplayer Chess Platform
 
-A full-stack, real-time chess platform built with React, Node.js/Express, PostgreSQL and Socket.io. Players register, verify their email, queue for a match and play live against other players, with ELO ratings and game history.
+A full-stack, real-time chess platform built with React, Node.js/Express, PostgreSQL and Socket.io. Players register, verify their email, queue for a match and play live against other players, with ELO ratings, game history and friends.
 
 ## Live Demo
 
@@ -19,7 +19,7 @@ Both accounts are already verified and have a match history against each other, 
 
 **To play a live game:** log in as `demo1` in a normal window and as `demo2` in a private (incognito) window or another browser, choose the **same time control** in both, and press **Play Game**. The two accounts are matched into a game against each other.
 
-> **Status:** work in progress. Authentication, email verification, matchmaking with time controls, live gameplay (with chat and spectating), Elo ratings, match history and the notification system work. No feature sends notifications yet; friends will be the first.
+> **Status:** work in progress. Authentication, email verification, matchmaking with time controls, live gameplay (with chat and spectating), Elo ratings, match history, notifications, player search and friends work.
 
 ## Features
 
@@ -41,7 +41,8 @@ Both accounts are already verified and have a match history against each other, 
 - **Match history**: the home and profile pages list a player's finished games, 5 at a time with a "Show more" button: both players with their ratings and rating changes, the result (W / L / D), the number of moves and the date. Clicking a game opens its replay.
 - **Notifications**: each notification is saved as a row for its recipient, with a `type` and JSON `data` instead of ready-made text, so the client decides how to show it. After saving, the service fires an internal event; the socket layer listens for it and pushes the notification to the recipient's personal room (`user:<id>`), which every tab of that user joins on connect. Offline users get it from the REST API on their next load. Users can only read and mark their own notifications. In the header, a bell shows the unread count and opens a dropdown that loads the latest 50 notifications and adds new ones live. Opening a notification marks it as read, and there's a "Mark all as read" button. Both update the UI right away and roll back if the request fails.
 - **Player profile links**: player names on the game page and in match history link to their profiles.
-- **Planned**: friends (the first notification type that is actually sent).
+- **Player search**: search players by part of their username (3–20 characters, letters, numbers and `_`). Each result links to the profile and shows your friendship with that player.
+- **Friends**: send a friend request from a profile or a search result; the other player can accept or decline it, the sender can cancel it, and either friend can remove the other. A pair of users has at most one friendship row, whoever sent it, and sending a request to someone who already asked you accepts theirs. The Friends page lists incoming requests, sent requests and friends (with their Blitz rating). Requests and acceptances send `friend_request` / `friend_accepted` notifications, and friend requests can be accepted or declined right from the notification. When a request is answered or cancelled, its notification is deleted and disappears from open tabs. Every change sends `friendship:changed` to both users, so the Friends page and profiles update live.
 
 ## Tech Stack
 
@@ -67,7 +68,7 @@ chess-app/
 │   ├── jobs/          # Cron jobs (expired token cleanup)
 │   ├── middleware/    # Request validation, HTTP + socket auth
 │   ├── routes/        # REST API routes (mounted at /api)
-│   ├── services/      # Business logic (users, tokens, email, games, matchmaking, notifications)
+│   ├── services/      # Business logic (users, tokens, email, games, matchmaking, notifications, friendships)
 │   ├── socket/        # Socket.io event handlers (matchmaking, game, chat)
 │   ├── store/         # In-memory store of active games
 │   ├── utils/         # Nodemailer transporter
@@ -77,7 +78,7 @@ chess-app/
         ├── api/       # Axios instance (auto refresh on 401) + auth service
         ├── components/
         ├── context/   # AuthContext, SocketContext, ChessContext (game state), NotificationContext
-        ├── features/  # authentication forms, chess board, move history
+        ├── features/  # authentication forms, chess board, move history, friendships
         ├── hooks/
         ├── layout/
         └── pages/
@@ -187,7 +188,7 @@ cd frontend && npm test       # React components (jsdom + Testing Library)
 ```
 
 - **Backend unit tests** (`backend/tests/unit`): game rules, clocks, first-move and leave timeouts, resign and draw offers, and Elo, with fake timers and a stubbed database.
-- **Backend integration tests** (`backend/tests/integration`): a real Socket.io server and clients (auth, matchmaking, full games, spectators, chat, leaving), the HTTP game routes, and saving games and ratings to PostgreSQL, including the transaction.
+- **Backend integration tests** (`backend/tests/integration`): a real Socket.io server and clients (auth, matchmaking, full games, spectators, chat, leaving), the HTTP game routes, saving games and ratings to PostgreSQL (including the transaction), and the friendship routes: requests, accepting, declining, cancelling, unfriending, notifications, friendship status in search and profiles, and the live socket events.
 - **Frontend tests** (`frontend/src/**/*.test.jsx`): board, promotion, clocks, game controls, the summary window and the game context.
 
 The integration tests use a separate database, `chessMP_test` (set `TEST_DB_NAME` to change it). It is created if it's missing and rebuilt from `db-schema.sql` on every run, so your dev database is never touched. The setup refuses to run against a database whose name doesn't end in `_test`.
@@ -205,7 +206,8 @@ All routes are prefixed with `/api`.
 | POST   | `/resend-activation`  | Bearer token   | Send a new activation email                     |
 | GET    | `/game/:gameID`       | none           | Get a game and both players                     |
 | GET    | `/active-game`        | Bearer token   | The game you're playing right now: `{ activeGame: { id, timeControl, color, opponent } }`, or `{ activeGame: null }` |
-| GET    | `/user/:id`           | Bearer token   | Get a profile with `ratings` (`{ bullet, blitz, rapid }`, each `{ rating, games }`) and stats `{ games_played, wins, losses, draws }`; `email` and `is_activated` only on your own profile |
+| GET    | `/user/:id`           | Bearer token   | Get a profile with `ratings` (`{ bullet, blitz, rapid }`, each `{ rating, games }`), stats `{ games_played, wins, losses, draws }` and `friendship` (see below, `null` on your own profile); `email` and `is_activated` only on your own profile |
+| GET    | `/users`              | Bearer token   | Search players: `{ users: [{ id, username, friendship }] }`. Query: `username` (3–20 characters, letters, numbers and `_`), `limit` (1–20, default 10) |
 | GET    | `/recent-matches/:id` | Bearer token   | A user's finished games, newest first. Query: `limit` (1–50, default 5), `offset` (default 0) |
 | PUT    | `/user/:id`           | Bearer token   | Update a user (not implemented yet, returns 501) |
 | DELETE | `/user/:id`           | Bearer token   | Delete a user (not implemented yet, returns 501) |
@@ -213,8 +215,14 @@ All routes are prefixed with `/api`.
 | GET    | `/notifications/unread-count` | Bearer token | `{ unreadCount }` |
 | POST   | `/notifications/read/:notificationID` | Bearer token | Mark one of your notifications as read: 204, or 404 if it doesn't exist or isn't yours |
 | POST   | `/notifications/read-all` | Bearer token | Mark all your notifications as read: 204 |
+| GET    | `/friendships`        | Bearer token   | `{ incoming, outgoing, friends }`, newest first; each item is `{ friendshipID, user: { id, username, blitz }, createdAt }` |
+| POST   | `/friendships`        | Bearer token   | Send a friend request. Body: `{ recipientID }`. 201 with `{ id, status, created_at }` (`accepted` if they had already asked you); 400 for yourself or an invalid ID, 404 if the user doesn't exist, 409 if a request is pending or you're already friends |
+| POST   | `/friendships/:friendshipID/accept` | Bearer token | Accept a request sent to you: 204, or 404 |
+| DELETE | `/friendships/:friendshipID` | Bearer token | Decline a request (recipient), cancel it (sender) or unfriend (either friend): 204, or 404 if it doesn't exist or isn't yours |
 
-A notification looks like `{ id, user_id, type, data, read_at, created_at }`. `read_at` is `null` while unread. `type` is one of the values in [backend/config/notificationTypes.js](backend/config/notificationTypes.js).
+A notification looks like `{ id, user_id, type, data, read_at, created_at }`. `read_at` is `null` while unread. `type` is one of the values in [backend/config/notificationTypes.js](backend/config/notificationTypes.js). Friend notifications have `data` `{ fromUserID, fromUsername, friendshipID }`.
+
+`friendship` in search results and profiles is your relation to that player: `null`, or `{ id, status }` where `id` is the friendship ID and `status` is `friends`, `incoming` (they sent you a request) or `outgoing` (you sent them one).
 
 Protected routes expect an `Authorization: Bearer <accessToken>` header. The frontend Axios instance adds it automatically and calls `/refresh` again when it gets a 401.
 
@@ -239,6 +247,8 @@ Socket connections are authenticated with the `refreshToken` cookie, so the clie
 | client → server | `game:sent-message`      | `{ gameID, text }`: the server adds author, role and timestamp |
 | server → client | `game:updated`           | `{ game, whitePlayer, blackPlayer, messages, drawOffer, drawBlocked, leftPlayers, clock }` (`leftPlayers` maps a user ID to the time its timeout ends; `clock` is `{ timeControl, white, black, turn, running, firstMoveMs }` with times in milliseconds) |
 | server → client | `notification:new`       | the saved notification, sent to every open tab of its recipient |
+| server → client | `notification:removed`   | `{ id }`: a friend request notification was deleted because the request was answered or cancelled |
+| server → client | `friendship:changed`     | `{ friendshipID }`: sent to both users when a request is sent, accepted, declined or cancelled, or a friend is removed |
 
 Active games are kept in memory ([backend/store/game.store.js](backend/store/game.store.js)) and written to the `games` table when they start and finish. Games still in progress are lost if the server restarts.
 
@@ -249,7 +259,7 @@ The schema is in [backend/db/db-schema.sql](backend/db/db-schema.sql):
 - `users`: account details, activation flag and one rating per category: `elo_bullet`, `elo_blitz`, `elo_rapid` (default 800)
 - `activation_tokens`: email verification tokens (1-hour expiry)
 - `tokens`: one refresh token per user
-- `friendships`: friend requests (`pending` / `accepted` / `rejected`)
+- `friendships`: `sender_id`, `recipient_id`, `status` (`pending` / `accepted`; a declined or cancelled request is deleted) and `created_at`, with one row per pair of users
 - `games`: players, status, result/draw reason, move list, current FEN, time-control fields, `rating_category`, each player's rating before and after the game, and `ended_at`
 - `notifications`: one row per recipient with `type`, JSON `data`, `read_at` (`NULL` while unread) and `created_at`
 
