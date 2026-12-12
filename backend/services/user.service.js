@@ -3,6 +3,7 @@ import db from "../db/db.js";
 import tokenService from "./token.service.js";
 import UserDto from "../dtos/user.dto.js";
 import crypto from "crypto";
+import friendshipService from "./friendship.service.js";
 
 function ratingChange(before, after) {
     return before != null && after != null ? after - before : null
@@ -138,6 +139,8 @@ class userService {
         }
 
         const isOwner = profile.id === viewerID
+        // how the viewer relates to this player, for the profile's friend button; null on your own profile
+        const friendship = isOwner ? null : (await friendshipService.getRelations(viewerID, [profile.id])).get(profile.id) ?? null
 
         return {
             id: profile.id,
@@ -155,17 +158,20 @@ class userService {
                 losses: profile.losses,
                 draws: profile.draws
             },
+            friendship,
             ...(isOwner && {email: profile.email, is_activated: profile.is_activated})
         }
     }
 
-    async getUsersByUsername(username, limit) {
+    async getUsersByUsername(username, limit, viewerID) {
         // escape problem when user sends a_b which would break logic
         const escaped = username.replace(/[\\%_]/g, "\\$&") 
-        const result = await db.any(`SELECT id, username FROM users WHERE username ILIKE $1 ORDER BY username LIMIT $2`,
+        const users = await db.any(`SELECT id, username FROM users WHERE username ILIKE $1 ORDER BY username LIMIT $2`,
              [`%${escaped}%`, limit])
 
-        return result
+        // each result says whether the viewer is already friends with them or has a request pending
+        const relations = await friendshipService.getRelations(viewerID, users.map((u) => u.id))
+        return users.map((u) => ({...u, friendship: relations.get(u.id) ?? null}))
     }
 
     // ADD check whether user is already activated in order to avoid useless links requesting

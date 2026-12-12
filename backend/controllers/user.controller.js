@@ -165,7 +165,7 @@ class userController {
         const {username, limit} = req.search
 
         try {
-            let users = await userService.getUsersByUsername(username, limit)
+            let users = await userService.getUsersByUsername(username, limit, req.user.id)
             return res.status(200).json({users})
         } catch (e) {
             console.log(e)

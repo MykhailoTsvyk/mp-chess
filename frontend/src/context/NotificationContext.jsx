@@ -41,12 +41,23 @@ export default function NotificationProvider({children}) {
             setNotifications(prev => [notification, ...prev])
         }
 
+        // sent when a friend request is answered or cancelled
+        function handleRemovedNotification({id}) {
+            setNotifications(prev => prev.filter(n => n.id !== id))
+        }
+
         socket.on("notification:new", handleNewNotification)
+        socket.on("notification:removed", handleRemovedNotification)
 
         return () => {
             socket.off("notification:new", handleNewNotification)
+            socket.off("notification:removed", handleRemovedNotification)
         }
     }, [socket])
+
+    const removeNotification = (id) => {
+        setNotifications(prev => prev.filter(n => n.id !== id))
+    }
 
     const unreadCount = notifications.filter((n) => !n.read_at).length
 
@@ -83,7 +94,8 @@ export default function NotificationProvider({children}) {
             loading,
             error,
             markAsRead,
-            markAllAsRead
+            markAllAsRead,
+            removeNotification
         }}>
             {children}
         </NotificationContext>

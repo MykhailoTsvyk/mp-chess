@@ -1,12 +1,16 @@
 import {useNotifications} from "../../context/NotificationContext.jsx"
 import {formatTime} from "../../utils/formatTime.js"
+import {acceptFriendship, removeFriendship} from "../../api/friendshipService.js"
+import {useState} from "react"
 
 // lookup table with how each notification type is shown, keys match backend/config/notificationTypes.js
 const NOTIFICATION_DISPLAY = {
     friend_request: {
         text: (data) => <><b>{data.fromUsername}</b> sent you a friend request</>,
         link: (data) => `/profile/${data.fromUserID}`,
-        hasActions: true
+        hasActions: true,
+        accept: (data) => acceptFriendship(data.friendshipID),
+        decline: (data) => removeFriendship(data.friendshipID)
     },
     friend_accepted: {
         text: (data) => <><b>{data.fromUsername}</b> accepted your friend request</>,
@@ -25,12 +29,30 @@ export default function NotificationItem({notification, onOpen}) {
     const display = NOTIFICATION_DISPLAY[notification.type] ?? FALLBACK_DISPLAY
     const isUnread = !notification.read_at
     const initial = notification.data?.fromUsername?.[0] ?? "?"
-    const {markAsRead} = useNotifications()
-    
+    const {markAsRead, removeNotification} = useNotifications()
+    const [busy, setBusy] = useState(false)
 
     function open() {
         markAsRead(notification)
         onOpen(display.link(notification.data))
+    }
+
+    async function handleAction(e, action) {
+        e.stopPropagation()
+        if (!action) return
+
+        setBusy(true)
+        try {
+            await action(notification.data)
+        } catch (e) {
+            // 404: already answered elsewhere, so the notification is stale either way
+            if (e.response?.status !== 404) {
+                console.error(e)
+                setBusy(false)
+                return
+            }
+        }
+        removeNotification(notification.id)
     }
 
     function handleKeyDown(e) {
@@ -62,18 +84,19 @@ export default function NotificationItem({notification, onOpen}) {
 
                 {display.hasActions && (
                     <div className="flex gap-2 mt-2">
-                        {/* TODO: call the feature's endpoint (e.g. accept the friendship) */}
                         <button
                             type="button"
-                            onClick={(e) => e.stopPropagation()}
-                            className="px-3 py-1 rounded-md bg-ui-accent text-ui-contrast text-xs font-semibold hover:opacity-90 cursor-pointer"
+                            disabled={busy}
+                            onClick={(e) => handleAction(e, display.accept)}
+                            className="px-3 py-1 rounded-md bg-ui-accent text-ui-contrast text-xs font-semibold hover:opacity-90 cursor-pointer disabled:opacity-50"
                         >
                             Accept
                         </button>
                         <button
                             type="button"
-                            onClick={(e) => e.stopPropagation()}
-                            className="px-3 py-1 rounded-md border border-ui-border text-ui-secondary text-xs font-semibold hover:text-ui-primary hover:bg-ui-surface cursor-pointer"
+                            disabled={busy}
+                            onClick={(e) => handleAction(e, display.decline)}
+                            className="px-3 py-1 rounded-md border border-ui-border text-ui-secondary text-xs font-semibold hover:text-ui-primary hover:bg-ui-surface cursor-pointer disabled:opacity-50"
                         >
                             Decline
                         </button>

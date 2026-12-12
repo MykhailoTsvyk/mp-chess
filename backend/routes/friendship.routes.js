@@ -8,6 +8,6 @@ const router = new Router()
 router.get("/friendships", protectedAuthMiddleware, friendshipController.getFriendships)
 router.post("/friendships", protectedAuthMiddleware, friendshipController.sendFriendship)
 router.post("/friendships/:friendshipID/accept", protectedAuthMiddleware, friendshipController.acceptFriendship)
-router.delete("/friendships/:friendshipID", protectedAuthMiddleware, friendshipController.rejectFriendship)
+router.delete("/friendships/:friendshipID", protectedAuthMiddleware, friendshipController.removeFriendship)
 
 export default router

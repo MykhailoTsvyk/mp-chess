@@ -1,8 +1,10 @@
 import { useRef, useState } from "react"
 import { getUsersByUsername } from "../../api/userService"
 import PlayerSearchResult from "./PlayerSearchResult.jsx"
+import { useAuth } from "../../context/AuthContext.jsx"
 
 export default function SearchPlayerByUsername() {
+    const { user: me } = useAuth()
     const [username, setUsername] = useState("")
     const [warning, setWarning] = useState(null)
     const [error, setError] = useState(null)
@@ -10,8 +12,6 @@ export default function SearchPlayerByUsername() {
     const [users, setUsers] = useState([])
     const isOpen = username.length > 2
     const [isLoading, setIsLoading] = useState(true)
-
-    console.log(users)
 
 
     const handleChange = async (e) => {
@@ -79,7 +79,7 @@ export default function SearchPlayerByUsername() {
                     ) : users.length === 0 ? (
                         <li className="text-center py-2">No players found</li>
                     ) : (
-                        users.map((user) => <PlayerSearchResult key={user.id} player={user}/>)
+                        users.map((user) => <PlayerSearchResult key={user.id} player={user} isSelf={user.id === me?.id}/>)
                     )}
                 </ul>
             )}

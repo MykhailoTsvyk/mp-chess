@@ -77,12 +77,38 @@ class friendshipService {
         )
     }
 
-    async rejectFriendship(friendshipID, userID) {
-        const result = await db.result(
-            `DELETE FROM friendships WHERE id = $1 AND recipient_id = $2 AND status = 'pending'`,
+    // either user can delete their friendship, whatever its status: the recipient declines a request,
+    // the sender cancels it, and either of two friends unfriends the other.
+    // null when the friendship doesn't exist or the user isn't part of it; the controller turns that into 404
+    async removeFriendship(friendshipID, userID) {
+        return await db.oneOrNone(
+            `DELETE FROM friendships WHERE id = $1 AND (sender_id = $2 OR recipient_id = $2)
+             RETURNING id, status, sender_id, recipient_id`,
             [friendshipID, userID]
         )
-        return result.rowCount
+    }
+
+    // how the viewer relates to each of the given users, for search results and profiles:
+    // a Map of userID -> {id, status}, where status is "friends", "incoming" (they sent the viewer a request)
+    // or "outgoing" (the viewer sent them one); users with no friendship row aren't in the Map
+    async getRelations(viewerID, userIDs) {
+        const relations = new Map()
+        if (userIDs.length === 0) return relations
+
+        const rows = await db.any(
+            `SELECT id, status, sender_id, recipient_id FROM friendships
+             WHERE (sender_id = $1 AND recipient_id = ANY($2::int[]))
+                OR (recipient_id = $1 AND sender_id = ANY($2::int[]))`,
+            [viewerID, userIDs]
+        )
+
+        for (const row of rows) {
+            const otherID = row.sender_id === viewerID ? row.recipient_id : row.sender_id
+            const status = row.status === "accepted" ? "friends" : row.sender_id === viewerID ? "outgoing" : "incoming"
+            relations.set(otherID, {id: row.id, status})
+        }
+
+        return relations
     }
 }
 

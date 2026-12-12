@@ -5,6 +5,8 @@ import {Server} from "socket.io"
 import {io as connect} from "socket.io-client"
 import userRoutes from "../../routes/user.routes.js"
 import gameRoutes from "../../routes/game.routes.js"
+import friendshipRoutes from "../../routes/friendship.routes.js"
+import notificationRoutes from "../../routes/notification.routes.js"
 import {socketAuthMiddleware} from "../../middleware/auth.middleware.js"
 import {registerSocketHandlers} from "../../socket/socket.js"
 import tokenService from "../../services/token.service.js"
@@ -18,6 +20,8 @@ export async function startServer() {
     app.use(cookieParser())
     app.use("/api", userRoutes)
     app.use("/api", gameRoutes)
+    app.use("/api/notifications", notificationRoutes)
+    app.use("/api", friendshipRoutes)
 
     const httpServer = http.createServer(app)
     const io = new Server(httpServer)

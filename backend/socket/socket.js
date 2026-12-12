@@ -12,6 +12,25 @@ export const registerSocketHandlers = (io) => {
         }
     })
 
+    serverEventEmitter.on("notification:remove", ({id, user_id}) => {
+        try {
+            io.to(`user:${user_id}`).emit("notification:removed", {id})
+        } catch (e) {
+            console.log(e)
+        }
+    })
+
+    // both users of a friendship that changed, so an open Friends page, search or profile can reload it
+    serverEventEmitter.on("friendship:changed", ({friendshipID, userIDs}) => {
+        try {
+            for (const userID of userIDs) {
+                io.to(`user:${userID}`).emit("friendship:changed", {friendshipID})
+            }
+        } catch (e) {
+            console.log(e)
+        }
+    })
+
     io.on("connection", (socket) => {
         // join the room per user to get all his simultaneous connections
         socket.join(`user:${socket.user.id}`)

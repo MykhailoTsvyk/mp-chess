@@ -1,12 +1,17 @@
 import friendshipService from "../services/friendship.service.js"
 import notificationService from "../services/notification.service.js"
 import { NOTIFICATION_TYPES } from "../config/notificationTypes.js"
+import { serverEventEmitter } from "../events/eventEmitter.js"
 
 // ids from the URL or body arrive as strings (or anything), so they're converted and checked
 const toValidID = (value) => {
     const id = Number(value)
     return Number.isInteger(id) && id > 0 ? id : null
 }
+
+// the friendship is already saved when these run, so a failure here is only logged
+const announceChange = (friendshipID, userIDs) => serverEventEmitter.emit("friendship:changed", {friendshipID, userIDs})
+const clearRequestNotification = (friendshipID) => notificationService.removeFriendRequest(friendshipID).catch(console.error)
 
 class friendshipController {
     async getFriendships(req, res) {
@@ -35,10 +40,12 @@ class friendshipController {
             const friendship = await friendshipService.sendFriendship(senderID, recipientID)
 
             // 'accepted' means the recipient had already sent a request, so this reply made them friends
-            const type = friendship.status === "accepted" ? NOTIFICATION_TYPES.FRIEND_ACCEPTED : NOTIFICATION_TYPES.FRIEND_REQUEST
+            const isAccepted = friendship.status === "accepted"
+            const type = isAccepted ? NOTIFICATION_TYPES.FRIEND_ACCEPTED : NOTIFICATION_TYPES.FRIEND_REQUEST
             const data = {fromUserID: senderID, fromUsername: req.user.username, friendshipID: friendship.id}
-            // the friendship is already saved, so a failed notification is only logged
             notificationService.notify(recipientID, type, data).catch(console.error)
+            if (isAccepted) clearRequestNotification(friendship.id)
+            announceChange(friendship.id, [senderID, recipientID])
 
             return res.status(201).json(friendship)
         } catch (e) {
@@ -61,6 +68,8 @@ class friendshipController {
 
             const data = {fromUserID: req.user.id, fromUsername: req.user.username, friendshipID: accepted.id}
             notificationService.notify(accepted.sender_id, NOTIFICATION_TYPES.FRIEND_ACCEPTED, data).catch(console.error)
+            clearRequestNotification(accepted.id)
+            announceChange(accepted.id, [accepted.sender_id, req.user.id])
 
             return res.status(204).end()
         } catch (e) {
@@ -69,20 +78,24 @@ class friendshipController {
         }
     }
 
-    async rejectFriendship(req, res) {
+    // declines a received request, cancels a sent one, or unfriends, depending on the friendship
+    async removeFriendship(req, res) {
         const friendshipID = toValidID(req.params.friendshipID)
 
         if (!friendshipID) return res.status(400).json({message: "Invalid friendship id"})
 
         try {
-            const isRejected = await friendshipService.rejectFriendship(friendshipID, req.user.id)
+            const removed = await friendshipService.removeFriendship(friendshipID, req.user.id)
 
-            if (isRejected) return res.status(204).end()
+            if (!removed) return res.status(404).json({message: "Friendship not found"})
 
-            return res.status(404).json({message: "Friend request not found"})
+            if (removed.status === "pending") clearRequestNotification(removed.id)
+            announceChange(removed.id, [removed.sender_id, removed.recipient_id])
+
+            return res.status(204).end()
         } catch (e) {
             console.error(e)
-            return res.status(500).json({message: "Could not reject friend request"})
+            return res.status(500).json({message: "Could not remove friendship"})
         }
     }
 }

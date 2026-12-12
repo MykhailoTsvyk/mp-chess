@@ -7,10 +7,11 @@ import {useEffect, useState} from "react";
 import {useParams} from "react-router";
 import api from "../api/axios.js";
 import {RATING_CATEGORIES} from "../features/chess/timeControls.js";
+import FriendButton from "../features/friendships/FriendButton.jsx";
 
 export default function ProfilePage() {
     const { user, logout } = useAuth()
-    const { isConnected } = useSocket()
+    const { socket, isConnected } = useSocket()
     const { userID } = useParams()
 
     // "/profile" and "/profile/<own id>" both show the logged-in user's own profile
@@ -33,7 +34,14 @@ export default function ProfilePage() {
         }
 
         fetchProfile()
-    }, [profileID])
+
+        // keeps the friend button right when the friendship changes elsewhere
+        if (isOwnProfile) return
+        socket.on("friendship:changed", fetchProfile)
+        return () => {
+            socket.off("friendship:changed", fetchProfile)
+        }
+    }, [profileID, isOwnProfile, socket])
 
     function handleLogout(){
         logout()
@@ -84,6 +92,10 @@ export default function ProfilePage() {
                                 Joined {profile.created_at ? new Date(profile.created_at).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }) : ""}
                             </p>
                         </div>
+
+                        {!isOwnProfile && (
+                            <FriendButton key={profile.friendship?.status ?? "none"} userID={profile.id} friendship={profile.friendship}/>
+                        )}
 
                         {isOwnProfile && (
                             <button className="bg-ui-accent text-ui-contrast hover:opacity-90 active:scale-95 px-4 py-2 rounded-lg font-medium transition-all shadow-sm cursor-pointer">

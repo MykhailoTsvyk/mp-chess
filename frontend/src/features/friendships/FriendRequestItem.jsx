@@ -1,21 +1,16 @@
 import FriendshipRow from "./FriendshipRow"
 import {formatTime} from "../../utils/formatTime.js"
+import {primaryButton, secondaryButton} from "./buttonStyles.js"
 
 // an incoming request with the Accept / Decline buttons
-export default function FriendRequestItem({request}) {
+export default function FriendRequestItem({request, busy, onAccept, onDecline}) {
 
     return (
         <FriendshipRow user={request.user} subtitle={formatTime(request.createdAt)}>
-            <button
-                type="button"
-                className="px-3 py-1 rounded-md bg-ui-accent text-ui-contrast text-xs font-semibold hover:opacity-90 cursor-pointer"
-            >
+            <button type="button" disabled={busy} onClick={() => onAccept(request.friendshipID)} className={primaryButton}>
                 Accept
             </button>
-            <button
-                type="button"
-                className="px-3 py-1 rounded-md border border-ui-border text-ui-secondary text-xs font-semibold hover:text-ui-primary hover:bg-ui-interactive cursor-pointer"
-            >
+            <button type="button" disabled={busy} onClick={() => onDecline(request.friendshipID)} className={secondaryButton}>
                 Decline
             </button>
         </FriendshipRow>

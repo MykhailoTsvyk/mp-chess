@@ -33,6 +33,19 @@ class notificationService {
         return readRecord.rowCount
     }
 
+    // once a friend request is accepted, declined or cancelled its notification has nothing left to act on,
+    // so it's deleted and the recipient's open tabs are told to drop it
+    async removeFriendRequest(friendshipID) {
+        const removed = await db.any(
+            `DELETE FROM notifications WHERE type = $1 AND data->>'friendshipID' = $2::text RETURNING id, user_id`,
+            [NOTIFICATION_TYPES.FRIEND_REQUEST, friendshipID]
+        )
+
+        for (const notification of removed) {
+            serverEventEmitter.emit("notification:remove", notification)
+        }
+    }
+
     async markAllAsRead(userID) {
         await db.none(`UPDATE notifications SET read_at = COALESCE(read_at, NOW()) WHERE user_id = $1 AND read_at IS NULL`, [userID])
     }
