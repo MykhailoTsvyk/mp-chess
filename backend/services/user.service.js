@@ -4,6 +4,24 @@ import tokenService from "./token.service.js";
 import UserDto from "../dtos/user.dto.js";
 import crypto from "crypto";
 import friendshipService from "./friendship.service.js";
+import gameService from "./game.service.js";
+import { serverEventEmitter } from "../events/eventEmitter.js";
+import { DEMO_EMAILS } from "../config/demoAccounts.js";
+
+// the controller answers with this status and message
+function httpError(status, message) {
+    const error = new Error(message)
+    error.status = status
+    return error
+}
+
+// 23505 = unique_violation (username or email already registered); other errors stay as they are
+function toTakenError(e) {
+    if (e.code !== "23505") return e
+    return httpError(409, `${e.constraint?.includes("email") ? "Email" : "Username"} is already taken`)
+}
+
+const hashPassword = (rawPass) => bc.hash(rawPass, Number(process.env.SALT_ROUNDS) || 12)
 
 function ratingChange(before, after) {
     return before != null && after != null ? after - before : null
@@ -12,7 +30,7 @@ function ratingChange(before, after) {
 class userService {
     async registerUser (username, email, rawPass){
         try {
-            const hashedPass = await bc.hash(rawPass, Number(process.env.SALT_ROUNDS) || 12)
+            const hashedPass = await hashPassword(rawPass)
 
             const candidate = await db.query(`INSERT INTO users(username, email, password) VALUES ($1, $2, $3) RETURNING *`,
                 [username, email, hashedPass])
@@ -25,14 +43,7 @@ class userService {
                 user: newUserDto
             }
         } catch (e) {
-            // 23505 = unique_violation (username or email already registered)
-            if (e.code === "23505") {
-                const field = e.constraint?.includes("email") ? "Email" : "Username"
-                const error = new Error(`${field} is already taken`)
-                error.status = 409
-                throw error
-            }
-            throw e
+            throw toTakenError(e)
         }
     }
 
@@ -160,6 +171,96 @@ class userService {
             },
             friendship,
             ...(isOwner && {email: profile.email, is_activated: profile.is_activated})
+        }
+    }
+
+    async getUserByID(userID) {
+        return await db.oneOrNone(`SELECT * FROM users WHERE id = $1`, [userID])
+    }
+
+    async getEditableUser(userID) {
+        const user = await this.getUserByID(userID)
+        if (!user) throw httpError(404, "User not found")
+        if (DEMO_EMAILS.includes(user.email)) throw httpError(403, "Demo accounts can't be changed or deleted")
+        return user
+    }
+
+    // 403, not 401: the client answers a 401 by refreshing the session and retrying
+    async checkPassword(user, password) {
+        const isValid = Boolean(password) && await bc.compare(password, user.password)
+        if (!isValid) throw httpError(403, "Current password is incorrect")
+    }
+
+    // changes only the given fields; a new email or password needs the current password
+    async updateUser(userID, {username, email, newPassword, currentPassword}) {
+        const user = await this.getEditableUser(userID)
+        const isEmailChanged = email !== undefined && email !== user.email
+
+        if (isEmailChanged || newPassword !== undefined) {
+            await this.checkPassword(user, currentPassword)
+        }
+        // an unverified user can't reconnect to a game, so they would lose it
+        if (isEmailChanged && gameService.findActiveGameForUser(userID)) {
+            throw httpError(409, "Finish your current game before changing your email")
+        }
+
+        const hashedPass = newPassword === undefined ? null : await hashPassword(newPassword)
+
+        let updated
+        try {
+            updated = await db.tx(async (t) => {
+                // a link sent to the old address must not verify the new one
+                if (isEmailChanged) await t.none(`DELETE FROM activation_tokens WHERE user_id = $1`, [userID])
+
+                return await t.oneOrNone(`
+                    UPDATE users
+                    SET username = COALESCE($2, username),
+                        email = COALESCE($3, email),
+                        password = COALESCE($4, password),
+                        is_activated = is_activated AND NOT $5
+                    WHERE id = $1
+                    RETURNING *`,
+                    [userID, username ?? null, email ?? null, hashedPass, isEmailChanged])
+            })
+        } catch (e) {
+            throw toTakenError(e)
+        }
+        if (!updated) throw httpError(404, "User not found")
+
+        // tokens contain the user's details; saving a new one also ends sessions on other devices
+        const userDto = new UserDto(updated)
+        const tokens = tokenService.generateTokens({...userDto})
+        await tokenService.saveToken(userID, tokens.refresh)
+        serverEventEmitter.emit("user:updated", userDto)
+
+        return {...tokens, user: userDto, isEmailChanged}
+    }
+
+    // tokens, friendships and the user's notifications go by cascade; games stay for the opponents
+    async deleteUser(userID, password) {
+        const user = await this.getEditableUser(userID)
+        await this.checkPassword(user, password)
+
+        if (gameService.findActiveGameForUser(userID)) {
+            throw httpError(409, "Finish your current game before deleting your account")
+        }
+
+        const {friendships, notifications} = await db.tx(async (t) => {
+            const friendships = await t.any(
+                `DELETE FROM friendships WHERE sender_id = $1 OR recipient_id = $1 RETURNING id, sender_id, recipient_id`, [userID])
+            // notifications other users got from this user contain their username
+            const notifications = await t.any(
+                `DELETE FROM notifications WHERE data->>'fromUserID' = $1::text RETURNING id, user_id`, [userID])
+            await t.none(`DELETE FROM users WHERE id = $1`, [userID])
+            return {friendships, notifications}
+        })
+
+        serverEventEmitter.emit("user:deleted", {id: userID})
+        for (const notification of notifications) {
+            serverEventEmitter.emit("notification:remove", notification)
+        }
+        for (const {id, sender_id, recipient_id} of friendships) {
+            serverEventEmitter.emit("friendship:changed", {friendshipID: id, userIDs: [sender_id === userID ? recipient_id : sender_id]})
         }
     }
 

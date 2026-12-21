@@ -88,6 +88,62 @@ export const validateUserSearch = (req, res, next) => {
     next()
 }
 
+// every field is optional, but at least one must change
+export const validateUserUpdate = (req, res, next) => {
+    let {username, email, newPassword, currentPassword} = req.body ?? {}
+    const errors = []
+
+    for (const [field, value] of Object.entries({username, email, newPassword, currentPassword})) {
+        if (value !== undefined && typeof value !== 'string') {
+            errors.push({ field, message: `${field} must be text` })
+        }
+    }
+    if (username === undefined && email === undefined && newPassword === undefined) {
+        errors.push({ field: 'body', message: 'Nothing to update' })
+    }
+
+    if (errors.length > 0) {
+        return res.status(400).json({ status: 'fail', errors })
+    }
+
+    username = username?.trim()
+    email = email?.trim().toLowerCase()
+
+    if (username !== undefined && (username.length < 3 || username.length > 20)) {
+        errors.push({ field: 'username', message: 'Username must be between 3 and 20 characters long' })
+    }
+    if (username !== undefined && !usernameRegex.test(username)) {
+        errors.push({ field: 'username', message: 'Username can only contain letters, numbers, and underscores' })
+    }
+    if (email !== undefined && !emailRegex.test(email)) {
+        errors.push({ field: 'email', message: 'Invalid email address format' })
+    }
+    if (email !== undefined && email.length > 50) {
+        errors.push({ field: 'email', message: 'Email must be at most 50 characters long' })
+    }
+    if (newPassword !== undefined && newPassword.length < 8) {
+        errors.push({ field: 'newPassword', message: 'Password must be at least 8 characters long' })
+    }
+
+    if (errors.length > 0) {
+        return res.status(400).json({ status: 'fail', errors })
+    }
+
+    req.body = {username, email, newPassword, currentPassword}
+
+    next()
+}
+
+export const validateUserDelete = (req, res, next) => {
+    const password = req.body?.password
+
+    if (!password || typeof password !== 'string') {
+        return res.status(400).json({ status: 'fail', errors: [{ field: 'password', message: 'Password is required and must be text' }] })
+    }
+
+    next()
+}
+
 export const validateLogin = (req, res, next) => {
     let {email, password} = req.body
 

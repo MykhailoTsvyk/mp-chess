@@ -31,6 +31,22 @@ export const registerSocketHandlers = (io) => {
         }
     })
 
+    // connected sockets keep the user they connected with, e.g. for the author of chat messages
+    serverEventEmitter.on("user:updated", async (user) => {
+        try {
+            for (const socket of await io.in(`user:${user.id}`).fetchSockets()) {
+                socket.user = user
+            }
+        } catch (e) {
+            console.log(e)
+        }
+    })
+
+    // also takes the deleted user out of the matchmaking queue
+    serverEventEmitter.on("user:deleted", ({id}) => {
+        io.in(`user:${id}`).disconnectSockets(true)
+    })
+
     io.on("connection", (socket) => {
         // join the room per user to get all his simultaneous connections
         socket.join(`user:${socket.user.id}`)

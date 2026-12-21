@@ -12,6 +12,28 @@ const REFRESH_COOKIE_OPTIONS = {
     sameSite: "lax"
 }
 
+// the :id of a request that may only touch the user's own account; answers the request and returns null otherwise
+const requireOwnID = (req, res) => {
+    const userID = Number(req.params.id)
+
+    if (!Number.isInteger(userID)) {
+        res.status(400).json({message: "Invalid user id"})
+        return null
+    }
+    if (userID !== req.user.id) {
+        res.status(403).json({message: "You can only change your own account"})
+        return null
+    }
+    return userID
+}
+
+const sendError = (res, e) => {
+    if (e.status) return res.status(e.status).json({message: e.message})
+
+    console.error(e)
+    return res.status(500).json({message: "Internal server error"})
+}
+
 class userController {
     async register(req, res) {
         const {username, email, password} = req.body
@@ -74,8 +96,10 @@ class userController {
 
     async resendActivation(req, res){
         try {
-            // req.user is the verified access token payload set by protectedAuthMiddleware
-            const user = req.user
+            // from the DB: an older access token can still hold a previous email
+            const user = await userService.getUserByID(req.user.id)
+            if (!user) return res.status(404).json({message: "User not found"})
+
             const activationLink = await userService.generateActivationLink(user.id)
             await emailService.sendActivationEmail(new userDto(user), activationLink)
             return res.status(200).json({
@@ -124,13 +148,42 @@ class userController {
         }
     }
 
-    // TO DO: implement; respond so requests don't hang until then
     async updateUser(req, res) {
-        res.status(501).json({message: "Not implemented"})
+        const userID = requireOwnID(req, res)
+        if (userID === null) return
+
+        try {
+            const {access, refresh, user, isEmailChanged} = await userService.updateUser(userID, req.body)
+            res.cookie('refreshToken', refresh, REFRESH_COOKIE_OPTIONS)
+
+            if (isEmailChanged) {
+                // the change is already saved; the user can ask for another link if this fails
+                try {
+                    await emailService.sendActivationEmail(user, await userService.generateActivationLink(userID))
+                } catch (e) {
+                    console.error(e)
+                }
+            }
+
+            return res.json({access, user})
+        } catch (e) {
+            return sendError(res, e)
+        }
     }
 
     async deleteUser(req, res) {
-        res.status(501).json({message: "Not implemented"})
+        const userID = requireOwnID(req, res)
+        if (userID === null) return
+
+        try {
+            await userService.deleteUser(userID, req.body.password)
+
+            const {maxAge, ...cookieOptions} = REFRESH_COOKIE_OPTIONS
+            res.clearCookie('refreshToken', cookieOptions)
+            return res.status(204).end()
+        } catch (e) {
+            return sendError(res, e)
+        }
     }
 
     async getUserMatches(req, res) {

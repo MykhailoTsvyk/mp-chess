@@ -17,6 +17,8 @@ Both accounts are already verified and have a match history against each other, 
 | demo1 | `demo1@example.com` | `12345678` |
 | demo2 | `demo2@example.com` | `12345678` |
 
+These accounts are shared, so their details can't be changed and they can't be deleted.
+
 **To play a live game:** log in as `demo1` in a normal window and as `demo2` in a private (incognito) window or another browser, choose the **same time control** in both, and press **Play Game**. The two accounts are matched into a game against each other.
 
 > **Status:** work in progress. Authentication, email verification, matchmaking with time controls, live gameplay (with chat and spectating), Elo ratings, match history, notifications, player search and friends work.
@@ -25,6 +27,7 @@ Both accounts are already verified and have a match history against each other, 
 
 - **Authentication**: registration and login, bcrypt password hashing, short-lived JWT access tokens (30 min) and refresh tokens (14 days) stored in an HTTP-only cookie, with rotation on refresh.
 - **Email verification**: an activation link is sent by email, through Brevo's HTTP API in production and Gmail (Nodemailer) in local development. Tokens expire after 1 hour, and an hourly cron job removes expired tokens.
+- **Account management** (API only, no UI yet): users can change their username, email or password, and delete their account. Changing the email or password and deleting the account need the current password, and a new email has to be verified again. Deleting an account removes its session, friendships and notifications; finished games stay in the opponents' history without the deleted player.
 - **Authenticated WebSockets**: the Socket.io middleware checks the refresh-token cookie against the database and only accepts users who have verified their email.
 - **Matchmaking**: a queue-based system that pairs two waiting players into a private game room. Players pick a time control (1+0, 3+0, 3+2, 5+0, 10+0, 15+10) and are only matched with players who chose the same one. If the same user queues from several tabs, only the newest connection stays in the queue.
 - **Chess clocks**: each player's clock runs on their turn and gets the increment after each move. The server stores each side's remaining time and when the current turn started, and schedules a single timeout instead of ticking every second. Running out of time loses. Each side must make its first move within 1 minute, otherwise the game is aborted.
@@ -41,6 +44,7 @@ Both accounts are already verified and have a match history against each other, 
 - **Match history**: the home and profile pages list a player's finished games, 5 at a time with a "Show more" button: both players with their ratings and rating changes, the result (W / L / D), the number of moves and the date. Clicking a game opens its replay.
 - **Notifications**: each notification is saved as a row for its recipient, with a `type` and JSON `data` instead of ready-made text, so the client decides how to show it. After saving, the service fires an internal event; the socket layer listens for it and pushes the notification to the recipient's personal room (`user:<id>`), which every tab of that user joins on connect. Offline users get it from the REST API on their next load. Users can only read and mark their own notifications. In the header, a bell shows the unread count and opens a dropdown that loads the latest 50 notifications and adds new ones live. Opening a notification marks it as read, and there's a "Mark all as read" button. Both update the UI right away and roll back if the request fails.
 - **Player profile links**: player names on the game page and in match history link to their profiles.
+- **Privacy Policy and Terms of Service**: public pages at `/privacy` and `/terms`, linked in the footer and under the registration form.
 - **Player search**: search players by part of their username (3–20 characters, letters, numbers and `_`). Each result links to the profile and shows your friendship with that player.
 - **Friends**: send a friend request from a profile or a search result; the other player can accept or decline it, the sender can cancel it, and either friend can remove the other. A pair of users has at most one friendship row, whoever sent it, and sending a request to someone who already asked you accepts theirs. The Friends page lists incoming requests, sent requests and friends (with their Blitz rating). Requests and acceptances send `friend_request` / `friend_accepted` notifications, and friend requests can be accepted or declined right from the notification. When a request is answered or cancelled, its notification is deleted and disappears from open tabs. Every change sends `friendship:changed` to both users, so the Friends page and profiles update live.
 
@@ -60,7 +64,7 @@ Both accounts are already verified and have a match history against each other, 
 ```
 chess-app/
 ├── backend/
-│   ├── config/        # Time controls and notification types
+│   ├── config/        # Time controls, notification types and demo accounts
 │   ├── controllers/   # Express route handlers
 │   ├── db/            # pg-promise connection, db-schema.sql and migrations
 │   ├── dtos/          # Data shapes sent to the client
@@ -188,7 +192,7 @@ cd frontend && npm test       # React components (jsdom + Testing Library)
 ```
 
 - **Backend unit tests** (`backend/tests/unit`): game rules, clocks, first-move and leave timeouts, resign and draw offers, and Elo, with fake timers and a stubbed database.
-- **Backend integration tests** (`backend/tests/integration`): a real Socket.io server and clients (auth, matchmaking, full games, spectators, chat, leaving), the HTTP game routes, saving games and ratings to PostgreSQL (including the transaction), and the friendship routes: requests, accepting, declining, cancelling, unfriending, notifications, friendship status in search and profiles, and the live socket events.
+- **Backend integration tests** (`backend/tests/integration`): a real Socket.io server and clients (auth, matchmaking, full games, spectators, chat, leaving), the HTTP game routes, saving games and ratings to PostgreSQL (including the transaction), updating and deleting accounts, and the friendship routes: requests, accepting, declining, cancelling, unfriending, notifications, friendship status in search and profiles, and the live socket events.
 - **Frontend tests** (`frontend/src/**/*.test.jsx`): board, promotion, clocks, game controls, the summary window and the game context.
 
 The integration tests use a separate database, `chessMP_test` (set `TEST_DB_NAME` to change it). It is created if it's missing and rebuilt from `db-schema.sql` on every run, so your dev database is never touched. The setup refuses to run against a database whose name doesn't end in `_test`.
@@ -209,8 +213,8 @@ All routes are prefixed with `/api`.
 | GET    | `/user/:id`           | Bearer token   | Get a profile with `ratings` (`{ bullet, blitz, rapid }`, each `{ rating, games }`), stats `{ games_played, wins, losses, draws }` and `friendship` (see below, `null` on your own profile); `email` and `is_activated` only on your own profile |
 | GET    | `/users`              | Bearer token   | Search players: `{ users: [{ id, username, friendship }] }`. Query: `username` (3–20 characters, letters, numbers and `_`), `limit` (1–20, default 10) |
 | GET    | `/recent-matches/:id` | Bearer token   | A user's finished games, newest first. Query: `limit` (1–50, default 5), `offset` (default 0) |
-| PUT    | `/user/:id`           | Bearer token   | Update a user (not implemented yet, returns 501) |
-| DELETE | `/user/:id`           | Bearer token   | Delete a user (not implemented yet, returns 501) |
+| PUT    | `/user/:id`           | Bearer token   | Update your own account. Body: any of `username`, `email`, `newPassword`; `currentPassword` is required to change the email or password. Returns `{ access, user }` and sets a new refresh cookie, which ends sessions on other devices. A new email must be verified again. 403 for a wrong password, someone else's account or a demo account, 409 if the username or email is taken, or for an email change during a live game |
+| DELETE | `/user/:id`           | Bearer token   | Delete your own account. Body: `{ password }`. 204; finished games stay in the opponents' history without the deleted player. 403 as above, 409 during a live game |
 | GET    | `/notifications/:limit?` | Bearer token | Your notifications, newest first: `{ notifications: [...] }`. `limit` is optional (1–50, default 10) |
 | GET    | `/notifications/unread-count` | Bearer token | `{ unreadCount }` |
 | POST   | `/notifications/read/:notificationID` | Bearer token | Mark one of your notifications as read: 204, or 404 if it doesn't exist or isn't yours |
