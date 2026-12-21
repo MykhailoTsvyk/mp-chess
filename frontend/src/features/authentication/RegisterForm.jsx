@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { registerUser } from "../../api/authService.js";
 import { getErrorMessage } from "../../api/errors.js";
-import {useLocation, useNavigate} from "react-router";
+import {Link, useLocation, useNavigate} from "react-router";
 
 export default function RegisterForm({ changePage }) {
     const currentYear = new Date().getFullYear()
@@ -121,6 +121,13 @@ export default function RegisterForm({ changePage }) {
                     </button>
                 </div>
             </form>
+            {/* new tabs, so a half-filled form isn't lost */}
+            <p className="text-center text-ui-secondary text-sm mt-4">
+                By registering, you agree to the{" "}
+                <Link to="/terms" target="_blank" className="text-ui-accent underline">Terms of Service</Link>
+                {" "}and acknowledge the{" "}
+                <Link to="/privacy" target="_blank" className="text-ui-accent underline">Privacy Policy</Link>.
+            </p>
             <p className="text-center text-ui-secondary text-xs mt-2">
                 &copy;{currentYear} All rights reserved.
             </p>
