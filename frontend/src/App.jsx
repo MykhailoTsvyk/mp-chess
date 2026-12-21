@@ -7,6 +7,8 @@ import ActivationPage from "./pages/ActivationPage.jsx";
 import PageNotFound from "./pages/PageNotFound.jsx";
 import GamePage from "./pages/GamePage.jsx";
 import FriendshipsPage from "./pages/FriendshipsPage.jsx";
+import PrivacyPolicyPage from "./pages/PrivacyPolicyPage.jsx";
+import TermsOfServicePage from "./pages/TermsOfServicePage.jsx";
 
 // logged-out users go to login; the page they wanted is kept so login can send them back
 function ProtectedRoute({children}) {
@@ -48,6 +50,8 @@ function App() {
             <Route path="/friends"
                    element={<ProtectedRoute><FriendshipsPage/></ProtectedRoute>}
             />
+            <Route path="/privacy" element={<PrivacyPolicyPage/>}/>
+            <Route path="/terms" element={<TermsOfServicePage/>}/>
             <Route path="*"
                     element={<PageNotFound/>}
             />

@@ -1,3 +1,5 @@
+import {Link} from "react-router"
+
 export default function Footer() {
     const currentYear = new Date().getFullYear();
 
@@ -16,18 +18,18 @@ export default function Footer() {
 
                 {/* Secondary Navigation Links */}
                 <div className="flex flex-wrap justify-center gap-x-6 gap-y-2 font-medium">
-                    <a
-                        href="#terms"
+                    <Link
+                        to="/terms"
                         className="hover:text-ui-primary transition-colors"
                     >
                         Terms of Service
-                    </a>
-                    <a
-                        href="#privacy"
+                    </Link>
+                    <Link
+                        to="/privacy"
                         className="hover:text-ui-primary transition-colors"
                     >
                         Privacy Policy
-                    </a>
+                    </Link>
                     <a
                         href="https://en.wikipedia.org/wiki/Rules_of_chess"
                         target="_blank"
