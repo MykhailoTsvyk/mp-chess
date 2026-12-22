@@ -5,7 +5,7 @@ export default function PrivacyPolicyPage() {
     return (
         <LegalPage
             title="Privacy Policy"
-            updated="December 21, 2026"
+            updated="December 22, 2026"
             intro="ChessMP is a free online chess site run by an individual developer. This page explains what data it collects, why, and who can see it."
         >
             <LegalSection title="What we collect">
@@ -28,7 +28,7 @@ export default function PrivacyPolicyPage() {
 
             <LegalSection title="What other people can see">
                 <ul>
-                    <li>Logged-in users can find you by username and see your profile: username, join date, ratings, statistics and finished games.</li>
+                    <li>Logged-in users can find you by username and see your profile: username, join date, ratings, statistics, friends and finished games.</li>
                     <li>Games aren't private. Other users can watch them live, and the players' usernames, ratings and moves are available to anyone who has the game's ID.</li>
                     <li>Chat messages are visible to both players and all spectators of the game.</li>
                     <li>Your email address is never shown to other users.</li>

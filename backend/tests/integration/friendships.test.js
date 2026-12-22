@@ -268,3 +268,37 @@ describe("live updates", () => {
         }
     })
 })
+
+describe("a player's friends on their profile", () => {
+    test("anyone logged in sees a player's accepted friends, sorted by name, without pending requests", async () => {
+        const player = await createUser()
+        const friendB = await db.one(`UPDATE users SET username = 'bravo', elo_blitz = 1300 WHERE id = $1 RETURNING *`, [(await createUser()).id])
+        const friendA = await db.one(`UPDATE users SET username = 'Alpha' WHERE id = $1 RETURNING *`, [(await createUser()).id])
+        const pending = await createUser()
+        const viewer = await createUser()
+
+        for (const friend of [friendB, friendA]) {
+            const sent = await (await as(friend)).post("/api/friendships", {recipientID: player.id})
+            await (await as(player)).post(`/api/friendships/${sent.body.id}/accept`)
+        }
+        await (await as(player)).post("/api/friendships", {recipientID: pending.id})
+
+        const res = await (await as(viewer)).get(`/api/user/${player.id}/friends`)
+
+        expect(res.status).toBe(200)
+        expect(res.body.friends).toEqual([
+            {id: friendA.id, username: "Alpha", blitz: 800},
+            {id: friendB.id, username: "bravo", blitz: 1300},
+        ])
+    })
+
+    test("an empty list, 404 for an unknown player, 400 for a bad id, and 401 when logged out", async () => {
+        const player = await createUser()
+        const client = await as(player)
+
+        expect((await client.get(`/api/user/${player.id}/friends`)).body).toEqual({friends: []})
+        expect((await client.get("/api/user/9999/friends")).status).toBe(404)
+        expect((await client.get("/api/user/abc/friends")).status).toBe(400)
+        expect((await request(server.app).get(`/api/user/${player.id}/friends`)).status).toBe(401)
+    })
+})

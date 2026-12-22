@@ -6,6 +6,12 @@ export const getFriendships = async () => {
     return response.data
 }
 
+// a player's friends: [{id, username, blitz}]
+export const getUserFriends = async (userID) => {
+    const response = await api.get(`/user/${userID}/friends`)
+    return response.data.friends
+}
+
 // {id, status}: "accepted" if they had already asked you
 export const sendFriendRequest = async (recipientID) => {
     const response = await api.post("/friendships", {recipientID})

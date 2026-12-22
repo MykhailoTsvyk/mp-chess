@@ -29,6 +29,23 @@ class friendshipController {
         }
     }
 
+    async getUserFriends(req, res) {
+        const userID = toValidID(req.params.id)
+
+        if (!userID) return res.status(400).json({message: "Invalid user id"})
+
+        try {
+            const friends = await friendshipService.getFriendsOf(userID)
+
+            if (!friends) return res.status(404).json({message: "User not found"})
+
+            return res.status(200).json({friends})
+        } catch (e) {
+            console.error(e)
+            return res.status(500).json({message: "Could not get friends"})
+        }
+    }
+
     async sendFriendship(req, res) {
         const senderID = req.user.id
         const recipientID = toValidID(req.body?.recipientID)

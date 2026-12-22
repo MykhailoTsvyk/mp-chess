@@ -8,6 +8,7 @@ import {useParams} from "react-router";
 import api from "../api/axios.js";
 import {RATING_CATEGORIES} from "../features/chess/timeControls.js";
 import FriendButton from "../features/friendships/FriendButton.jsx";
+import ProfileFriends from "../features/friendships/ProfileFriends.jsx";
 
 export default function ProfilePage() {
     const { user, logout } = useAuth()
@@ -137,7 +138,7 @@ export default function ProfilePage() {
 
                     <GameHistory key={profileID} userID={profileID}/>
 
-                    {/* Friends Tab */}
+                    <ProfileFriends key={`friends-${profileID}`} userID={profileID} username={profile.username} isOwnProfile={isOwnProfile}/>
 
                     {/* Settings / System Info */}
                     {isOwnProfile && (

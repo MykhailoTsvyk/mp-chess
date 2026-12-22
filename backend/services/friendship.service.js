@@ -29,6 +29,21 @@ class friendshipService {
         return result
     }
 
+    // anyone's accepted friends, for their profile; null when the user doesn't exist
+    async getFriendsOf(userID) {
+        const user = await db.oneOrNone(`SELECT id FROM users WHERE id = $1`, [userID])
+        if (!user) return null
+
+        return await db.any(
+            `SELECT u.id, u.username, u.elo_blitz AS blitz
+             FROM friendships f
+             JOIN users u ON u.id = CASE WHEN f.sender_id = $1 THEN f.recipient_id ELSE f.sender_id END
+             WHERE (f.sender_id = $1 OR f.recipient_id = $1) AND f.status = 'accepted'
+             ORDER BY lower(u.username)`,
+            [userID]
+        )
+    }
+
     async sendFriendship(senderID, recipientID) {
         try {
             return await db.one(
