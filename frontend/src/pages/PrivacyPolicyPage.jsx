@@ -38,10 +38,9 @@ export default function PrivacyPolicyPage() {
             <LegalSection title="Cookies and browser storage">
                 <p>We only use what the site needs to work:</p>
                 <ul>
-                    <li><b>A login cookie</b> (<code>refreshToken</code>) that keeps you logged in. It expires after 14 days.</li>
+                    <li><b>A login cookie</b> (<code>refreshToken</code>) that keeps you logged in. It expires after 14 days, and logging out deletes it.</li>
                     <li><b>Local storage</b> for your access token, basic account details and light or dark theme. Logging out removes the token and account details.</li>
                 </ul>
-                <p>Logging out doesn't delete the login cookie. To remove it before it expires, clear this site's cookies in your browser.</p>
             </LegalSection>
 
             <LegalSection title="Services we rely on">

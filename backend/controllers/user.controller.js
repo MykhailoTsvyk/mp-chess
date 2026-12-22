@@ -113,6 +113,21 @@ class userController {
         }
     }
 
+    // no access token needed, so an expired session can still log out
+    async logout(req, res) {
+        try {
+            const {refreshToken} = req.cookies
+            if (refreshToken) await tokenService.removeToken(refreshToken)
+
+            const {maxAge, ...cookieOptions} = REFRESH_COOKIE_OPTIONS
+            res.clearCookie('refreshToken', cookieOptions)
+            return res.status(204).end()
+        } catch (e) {
+            console.error(e)
+            return res.status(500).json({message: "Logout failed"})
+        }
+    }
+
     async refresh(req, res){
         try {
             const {refreshToken} = req.cookies

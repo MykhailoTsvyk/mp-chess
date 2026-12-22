@@ -1,4 +1,5 @@
 import {createContext, useContext, useState} from "react";
+import {logoutUser} from "../api/authService.js";
 
 const AuthContext = createContext();
 
@@ -22,6 +23,8 @@ export default function AuthProvider({children}) {
     }
 
     const logout = () => {
+        // the local logout below doesn't wait for, or depend on, the server
+        logoutUser().catch(console.error)
         localStorage.removeItem('token');
         localStorage.removeItem('user')
         setToken(null);

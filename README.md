@@ -25,7 +25,7 @@ These accounts are shared, so their details can't be changed and they can't be d
 
 ## Features
 
-- **Authentication**: registration and login, bcrypt password hashing, short-lived JWT access tokens (30 min) and refresh tokens (14 days) stored in an HTTP-only cookie, with rotation on refresh.
+- **Authentication**: registration and login, bcrypt password hashing, short-lived JWT access tokens (30 min) and refresh tokens (14 days) stored in an HTTP-only cookie, with rotation on refresh. Logging out deletes the refresh token on the server and clears the cookie.
 - **Email verification**: an activation link is sent by email, through Brevo's HTTP API in production and Gmail (Nodemailer) in local development. Tokens expire after 1 hour, and an hourly cron job removes expired tokens.
 - **Account management** (API only, no UI yet): users can change their username, email or password, and delete their account. Changing the email or password and deleting the account need the current password, and a new email has to be verified again. Deleting an account removes its session, friendships and notifications; finished games stay in the opponents' history without the deleted player.
 - **Authenticated WebSockets**: the Socket.io middleware checks the refresh-token cookie against the database and only accepts users who have verified their email.
@@ -208,6 +208,7 @@ All routes are prefixed with `/api`.
 | POST   | `/login`              | none           | Log in; returns an access token and sets the refresh cookie |
 | POST   | `/activate/:link`     | none           | Verify the email with an activation token       |
 | POST   | `/refresh`            | refresh cookie | Rotate tokens; returns a new access token        |
+| POST   | `/logout`             | refresh cookie | End the session: deletes its refresh token and clears the cookie; 204, also without a cookie |
 | POST   | `/resend-activation`  | Bearer token   | Send a new activation email                     |
 | GET    | `/game/:gameID`       | none           | Get a game and both players                     |
 | GET    | `/active-game`        | Bearer token   | The game you're playing right now: `{ activeGame: { id, timeControl, color, opponent } }`, or `{ activeGame: null }` |

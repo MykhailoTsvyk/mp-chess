@@ -6,7 +6,7 @@ import emailService from "../../services/email.service.js"
 import gameService from "../../services/game.service.js"
 import {createUser, getGameRow, getUser, resetDatabase} from "../helpers/db.js"
 import {clearLiveGames} from "../helpers/games.js"
-import {connectAs, issueTokens, nextEvent, startServer} from "../helpers/server.js"
+import {connectAs, connectWithCookie, issueTokens, nextEvent, startServer} from "../helpers/server.js"
 
 const PASSWORD = "old-password"
 
@@ -249,4 +249,36 @@ test("demo accounts can't be changed or deleted", async () => {
     expect((await update(demo, {newPassword: "new-password", currentPassword: PASSWORD})).status).toBe(403)
     expect((await remove(demo, {password: PASSWORD})).status).toBe(403)
     expect(await getUser(demo.id)).toEqual(demo)
+})
+
+describe("logging out", () => {
+    test("ends the session in the database and clears the cookie", async () => {
+        const user = await createAccount()
+        const {refresh} = await issueTokens(user)
+
+        const res = await request(server.app).post("/api/logout").set("Cookie", `refreshToken=${refresh}`)
+
+        expect(res.status).toBe(204)
+        expect(res.headers["set-cookie"][0]).toMatch(/^refreshToken=;.*HttpOnly/)
+        expect(await db.any(`SELECT id FROM tokens WHERE user_id = $1`, [user.id])).toHaveLength(0)
+        expect((await request(server.app).post("/api/refresh").set("Cookie", `refreshToken=${refresh}`)).status).toBe(401)
+        await expect(connectWithCookie(server.url, `refreshToken=${refresh}`)).rejects.toThrow()
+    })
+
+    test("an old cookie doesn't end a newer session from another device", async () => {
+        const user = await createAccount()
+        const old = await issueTokens(user)
+        // the next login must land in a later second, or its token would be identical
+        await new Promise(resolve => setTimeout(resolve, 1100))
+        const current = await issueTokens(user)
+
+        expect((await request(server.app).post("/api/logout").set("Cookie", `refreshToken=${old.refresh}`)).status).toBe(204)
+
+        expect((await request(server.app).post("/api/refresh").set("Cookie", `refreshToken=${current.refresh}`)).status).toBe(200)
+    })
+
+    test("works without a cookie or with an invalid one", async () => {
+        expect((await request(server.app).post("/api/logout")).status).toBe(204)
+        expect((await request(server.app).post("/api/logout").set("Cookie", "refreshToken=nonsense")).status).toBe(204)
+    })
 })

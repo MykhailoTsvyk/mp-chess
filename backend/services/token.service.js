@@ -29,6 +29,11 @@ class tokenService {
         }
     }
 
+    // only this session's token: after a login elsewhere the row holds another device's token
+    async removeToken(refreshToken) {
+        await db.none(`DELETE FROM tokens WHERE refresh_token = $1`, [refreshToken])
+    }
+
     // save REFRESH token to db OR update it if user already have had a token
     async saveToken(userID, refreshToken) {
         const existingToken = await db.query(`SELECT * FROM tokens WHERE user_id = $1`, [userID])
