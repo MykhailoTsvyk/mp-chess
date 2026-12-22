@@ -35,6 +35,7 @@ function Probe() {
     const chess = useChess()
     useEffect(() => {
         controls.setGameID = chess.setGameID
+        controls.viewMove = chess.viewMove
     })
     return (
         <div>
@@ -42,6 +43,7 @@ function Probe() {
             <p data-testid="id">{chess.gameData?.game?.id ?? "none"}</p>
             <p data-testid="clock">{chess.gameData?.clock?.white ?? "none"}</p>
             <p data-testid="readonly">{String(chess.isReadOnly)}</p>
+            <p data-testid="viewed">{chess.viewedMove ?? "latest"}</p>
             <p data-testid="over">{String(chess.isGameOver)}</p>
         </div>
     )
@@ -166,5 +168,39 @@ describe("switching games", () => {
         await replyHttp("/game/game_1", dbRow({id: "game_1"}))
 
         expect(text("id")).toBe("game_2")
+    })
+})
+
+describe("viewing an earlier move", () => {
+    function openGame() {
+        deferredGet()
+        renderProvider()
+        act(() => setGameID("game_1"))
+        mocks.socket.receive("game:updated", liveGame({game: {moves: ["e4", "e5", "Nf3"]}}))
+    }
+
+    test("stays through updates without a move, and returns to the latest on a new move", () => {
+        openGame()
+        act(() => controls.viewMove(0))
+        expect(text("viewed")).toBe("0")
+
+        // e.g. a chat message or a draw offer
+        mocks.socket.receive("game:updated", liveGame({game: {moves: ["e4", "e5", "Nf3"]}}))
+        expect(text("viewed")).toBe("0")
+
+        mocks.socket.receive("game:updated", liveGame({game: {moves: ["e4", "e5", "Nf3", "Nc6"]}}))
+        expect(text("viewed")).toBe("latest")
+    })
+
+    test("picking the last move, or opening another game, shows the latest position", () => {
+        openGame()
+        act(() => controls.viewMove(0))
+        act(() => controls.viewMove(2))
+        expect(text("viewed")).toBe("latest")
+
+        act(() => controls.viewMove(0))
+        act(() => setGameID("game_2"))
+        mocks.socket.receive("game:updated", liveGame({game: {id: "game_2", moves: ["d4", "d5", "c4"]}}))
+        expect(text("viewed")).toBe("latest")
     })
 })

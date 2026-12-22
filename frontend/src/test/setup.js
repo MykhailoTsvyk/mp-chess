@@ -12,6 +12,9 @@ if (!window.DragEvent) {
     }
 }
 
+// jsdom can't play audio
+window.HTMLMediaElement.prototype.play = () => Promise.resolve()
+
 afterEach(() => {
     cleanup()
     localStorage.clear()

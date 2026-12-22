@@ -12,6 +12,9 @@ export default function ChessProvider({ children }) {
     const [gameData, setGameData] = useState(null)
     const [isReadOnly, setIsReadOnly] = useState(false)
 
+    // {index, movesCount} of the earlier move shown on the board, or null for the latest position
+    const [viewed, setViewed] = useState(null)
+
     const [loadedGameID, setLoadedGameID] = useState(gameID)
 
     // clear the previous game while the new one loads
@@ -19,6 +22,16 @@ export default function ChessProvider({ children }) {
         setLoadedGameID(gameID)
         setGameData(null)
         setIsReadOnly(false)
+        setViewed(null)
+    }
+
+    // a new move changes the count, which brings the board back to the latest position
+    const movesCount = gameData?.game?.moves?.length ?? 0
+    const viewedMove = viewed?.movesCount === movesCount ? viewed.index : null
+
+    // index in game.moves; null or the last move shows the latest position
+    function viewMove(index) {
+        setViewed(index === null || index === movesCount - 1 ? null : {index, movesCount})
     }
 
     const isGameOver = FINISHED_STATUSES.includes(gameData?.game?.status)
@@ -80,7 +93,7 @@ export default function ChessProvider({ children }) {
     }, [socket, gameID, isReadOnly])
 
     return (
-        <ChessContext value={{ gameData, setGameID, isGameOver, isReadOnly }}>
+        <ChessContext value={{ gameData, setGameID, isGameOver, isReadOnly, viewedMove, viewMove }}>
             {children}
         </ChessContext>
     )

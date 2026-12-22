@@ -1,7 +1,3 @@
-import captureSound from "../../assets/sounds/capture.mp3"
-import castleSound from "../../assets/sounds/castle.mp3"
-import notifySound from "../../assets/sounds/notify.mp3"
-import moveSound from "../../assets/sounds/move-self.mp3"
 import {useState} from "react"
 import {Chess} from "chess.js"
 import Square from "./Square.jsx"
@@ -10,26 +6,25 @@ import GameControls from "./GameControls.jsx"
 import PromotionPicker from "./PromotionPicker.jsx"
 import PlayerClock from "./PlayerClock.jsx"
 import PieceDragLayer from "./PieceDragLayer.jsx"
+import {getFenAfterMove} from "./positions.js"
+import useMoveSounds from "./useMoveSounds.js"
 import {DndProvider} from "react-dnd-multi-backend"
 import {HTML5toTouch} from "rdndmb-html5-to-touch"
 import {useChess} from "../../context/ChessContext.jsx";
 import {useAuth} from "../../context/AuthContext.jsx";
 import {useSocket} from "../../context/SocketContext.jsx";
 
-const sounds = {
-    capture: new Audio(captureSound),
-    move: new Audio(moveSound),
-    notify: new Audio(notifySound),
-    castle: new Audio(castleSound)
-}
-
 export default function ChessBoard(){
     const {user} = useAuth()
     const {socket} = useSocket()
     const columns = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
-    const {gameData, isGameOver} = useChess()
-    const game = new Chess(gameData?.game?.fen)
+    const {gameData, isGameOver, viewedMove} = useChess()
+    // an earlier move picked in the move history; the board is read-only meanwhile
+    const isViewing = viewedMove != null
+    const game = new Chess(isViewing ? getFenAfterMove(gameData.game.moves, viewedMove) : gameData?.game?.fen)
     const board = game.board().reverse() // rank 1 first
+
+    useMoveSounds(gameData, isGameOver)
 
     // null for spectators
     let myColor = null
@@ -38,7 +33,7 @@ export default function ChessBoard(){
 
     const [selectedSquare, setSelectedSquare] = useState('')
     // a finished game is read-only, even if its final position has this player to move
-    const canMove = !isGameOver && myColor === game.turn()
+    const canMove = !isGameOver && !isViewing && myColor === game.turn()
     const movesFrom = (square) => canMove ? game.moves({ square, verbose: true }) : []
     const legalMoves = selectedSquare ? movesFrom(selectedSquare.coordinate) : []
     const validMoves = legalMoves.map(m => m.to)
@@ -118,7 +113,7 @@ export default function ChessBoard(){
                                                         fileLabel={isBottomRow ? col : null}
                                                         piece={piece ? piece : null}
                                                         selectedSquare={selectedSquare}
-                                                        setSelectedSquare={setSelectedSquare}
+                                                        setSelectedSquare={isViewing ? () => {} : setSelectedSquare}
                                                         validMoves={validMoves}
                                                         moveHint={moveHints[`${col + (rowIndex + 1)}`] ?? null}
                                                         onMove={handleMove}
@@ -135,7 +130,7 @@ export default function ChessBoard(){
                             ))
                         }
 
-                        {pendingPromotion && !isGameOver && (
+                        {pendingPromotion && !isGameOver && !isViewing && (
                             <PromotionPicker color={myColor}
                                              onSelect={handlePromotionSelect}
                                              onCancel={() => setPendingPromotion(null)}

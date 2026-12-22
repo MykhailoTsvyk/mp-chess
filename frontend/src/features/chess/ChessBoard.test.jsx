@@ -11,9 +11,9 @@ vi.mock("../../context/SocketContext.jsx", () => ({useSocket: () => mocks.socket
 
 const PROMOTION_FEN = "8/4P3/8/8/8/8/8/k6K w - - 0 1"
 
-function renderBoard({user = WHITE, gameData = liveGame(), isGameOver = false} = {}) {
+function renderBoard({user = WHITE, gameData = liveGame(), isGameOver = false, viewedMove = null} = {}) {
     mocks.auth = {user}
-    mocks.chess = {gameData, isGameOver}
+    mocks.chess = {gameData, isGameOver, viewedMove}
     return render(<MemoryRouter><ChessBoard/></MemoryRouter>)
 }
 
@@ -353,5 +353,30 @@ describe("move markers", () => {
 
         expect(marker("e5")).toBe(null)
         expect(marker("d3")).toBe(null)
+    })
+})
+
+describe("viewing an earlier move", () => {
+    // after 1. e4 e5 it's white's turn, both now and after the viewed move
+    const gameData = liveGame({game: {
+        fen: "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+        moves: ["e4", "e5"],
+    }})
+
+    test("shows the position right after that move", () => {
+        renderBoard({gameData, viewedMove: 0})
+
+        expect(pieceOn("e4")).toBe("w p")
+        expect(pieceOn("e7")).toBe("b p")
+        expect(pieceOn("e5")).toBe(null)
+    })
+
+    test("pieces can't be moved, even by the player whose turn it was", () => {
+        renderBoard({user: BLACK, gameData, viewedMove: 0})
+
+        click("e7")
+        expect(highlighted()).toEqual([])
+        click("e5")
+        expect(mocks.socket.socket.emit).not.toHaveBeenCalled()
     })
 })
