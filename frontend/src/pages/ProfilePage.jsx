@@ -97,12 +97,6 @@ export default function ProfilePage() {
                         {!isOwnProfile && (
                             <FriendButton key={profile.friendship?.status ?? "none"} userID={profile.id} friendship={profile.friendship}/>
                         )}
-
-                        {isOwnProfile && (
-                            <button className="bg-ui-accent text-ui-contrast hover:opacity-90 active:scale-95 px-4 py-2 rounded-lg font-medium transition-all shadow-sm cursor-pointer">
-                                Edit Profile
-                            </button>
-                        )}
                     </div>
 
                     {isOwnProfile && !profile.is_activated && <EmailVerification/>}

@@ -10,16 +10,14 @@ A full-stack, real-time chess platform built with React, Node.js/Express, Postgr
 
 ### Demo accounts
 
-Both accounts are already verified and have a match history against each other, so you can skip registration:
+Both accounts are already verified and have a match history against each other, so you can skip registration. The quickest way in is the **demo1** / **demo2** buttons at the top of the login page, which log you in with one click. You can also enter the details by hand:
 
 | Username | Email (login) | Password |
 | -------- | ------------------- | ---------- |
 | demo1 | `demo1@example.com` | `12345678` |
 | demo2 | `demo2@example.com` | `12345678` |
 
-These accounts are shared, so their details can't be changed and they can't be deleted.
-
-**To play a live game:** log in as `demo1` in a normal window and as `demo2` in a private (incognito) window or another browser, choose the **same time control** in both, and press **Play Game**. The two accounts are matched into a game against each other.
+**To play a live game:** click **demo1** in a normal window and **demo2** in a private (incognito) window or another browser, choose the **same time control** in both, and press **Play Game**. The two accounts are matched into a game against each other.
 
 > **Status:** work in progress. Authentication, email verification, matchmaking with time controls, live gameplay (with chat and spectating), Elo ratings, match history, notifications, player search and friends work.
 
@@ -27,7 +25,6 @@ These accounts are shared, so their details can't be changed and they can't be d
 
 - **Authentication**: registration and login, bcrypt password hashing, short-lived JWT access tokens (30 min) and refresh tokens (14 days) stored in an HTTP-only cookie, with rotation on refresh. Logging out deletes the refresh token on the server and clears the cookie.
 - **Email verification**: an activation link is sent by email, through Brevo's HTTP API in production and Gmail (Nodemailer) in local development. Tokens expire after 1 hour, and an hourly cron job removes expired tokens.
-- **Account management** (API only, no UI yet): users can change their username, email or password, and delete their account. Changing the email or password and deleting the account need the current password, and a new email has to be verified again. Deleting an account removes its session, friendships and notifications; finished games stay in the opponents' history without the deleted player.
 - **Authenticated WebSockets**: the Socket.io middleware checks the refresh-token cookie against the database and only accepts users who have verified their email.
 - **Matchmaking**: a queue-based system that pairs two waiting players into a private game room. Players pick a time control (1+0, 3+0, 3+2, 5+0, 10+0, 15+10) and are only matched with players who chose the same one. If the same user queues from several tabs, only the newest connection stays in the queue.
 - **Chess clocks**: each player's clock runs on their turn and gets the increment after each move. The server stores each side's remaining time and when the current turn started, and schedules a single timeout instead of ticking every second. Running out of time loses. Each side must make its first move within 1 minute, otherwise the game is aborted.
@@ -65,7 +62,7 @@ These accounts are shared, so their details can't be changed and they can't be d
 ```
 chess-app/
 ├── backend/
-│   ├── config/        # Time controls, notification types and demo accounts
+│   ├── config/        # Time controls and notification types
 │   ├── controllers/   # Express route handlers
 │   ├── db/            # pg-promise connection, db-schema.sql and migrations
 │   ├── dtos/          # Data shapes sent to the client
@@ -168,8 +165,12 @@ The live demo runs as a single Render web service: Express serves the API, the W
 - **Start command:** `cd backend && node index.js`
 - **Environment variables:** `NODE_ENV=production`, `DATABASE_URL` (Neon connection string), `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `CLIENT_URL` (the site's URL, without a trailing slash), `SALT_ROUNDS`, `BREVO_API_KEY` and `EMAIL_FROM` (a sender verified in Brevo). Render's free plan blocks SMTP, which is why production email goes through Brevo's HTTP API.
 - **Database:** run `backend/db/db-schema.sql` once on the new database.
+- **Deleting an account on request** (the Privacy Policy points users to a GitHub issue): deleting the user removes their sessions, friendships and own notifications by cascade, and finished games keep the opponent with the deleted player set to `NULL`. Notifications other players received from them hold their username, so delete those first:
 
-> The frontend origin (`http://localhost:5173`) and the API URL (`http://localhost:3000`) are currently hard-coded in [backend/index.js](backend/index.js), [frontend/src/api/axios.js](frontend/src/api/axios.js) and [frontend/src/context/SocketContext.jsx](frontend/src/context/SocketContext.jsx). If you change ports, update them there too.
+  ```sql
+  DELETE FROM notifications WHERE data->>'fromUserID' = '<id>';
+  DELETE FROM users WHERE id = <id>;
+  ```
 
 ## Scripts
 
@@ -193,7 +194,7 @@ cd frontend && npm test       # React components (jsdom + Testing Library)
 ```
 
 - **Backend unit tests** (`backend/tests/unit`): game rules, clocks, first-move and leave timeouts, resign and draw offers, and Elo, with fake timers and a stubbed database.
-- **Backend integration tests** (`backend/tests/integration`): a real Socket.io server and clients (auth, matchmaking, full games, spectators, chat, leaving), the HTTP game routes, saving games and ratings to PostgreSQL (including the transaction), updating and deleting accounts, and the friendship routes: requests, accepting, declining, cancelling, unfriending, notifications, friendship status in search and profiles, and the live socket events.
+- **Backend integration tests** (`backend/tests/integration`): a real Socket.io server and clients (auth, matchmaking, full games, spectators, chat, leaving), the HTTP game routes, saving games and ratings to PostgreSQL (including the transaction), and the friendship routes: requests, accepting, declining, cancelling, unfriending, notifications, friendship status in search and profiles, and the live socket events.
 - **Frontend tests** (`frontend/src/**/*.test.jsx`): board, promotion, clocks, game controls, the summary window and the game context.
 
 The integration tests use a separate database, `chessMP_test` (set `TEST_DB_NAME` to change it). It is created if it's missing and rebuilt from `db-schema.sql` on every run, so your dev database is never touched. The setup refuses to run against a database whose name doesn't end in `_test`.
@@ -215,8 +216,6 @@ All routes are prefixed with `/api`.
 | GET    | `/user/:id`           | Bearer token   | Get a profile with `ratings` (`{ bullet, blitz, rapid }`, each `{ rating, games }`), stats `{ games_played, wins, losses, draws }` and `friendship` (see below, `null` on your own profile); `email` and `is_activated` only on your own profile |
 | GET    | `/users`              | Bearer token   | Search players: `{ users: [{ id, username, friendship }] }`. Query: `username` (3–20 characters, letters, numbers and `_`), `limit` (1–20, default 10) |
 | GET    | `/recent-matches/:id` | Bearer token   | A user's finished games, newest first. Query: `limit` (1–50, default 5), `offset` (default 0) |
-| PUT    | `/user/:id`           | Bearer token   | Update your own account. Body: any of `username`, `email`, `newPassword`; `currentPassword` is required to change the email or password. Returns `{ access, user }` and sets a new refresh cookie, which ends sessions on other devices. A new email must be verified again. 403 for a wrong password, someone else's account or a demo account, 409 if the username or email is taken, or for an email change during a live game |
-| DELETE | `/user/:id`           | Bearer token   | Delete your own account. Body: `{ password }`. 204; finished games stay in the opponents' history without the deleted player. 403 as above, 409 during a live game |
 | GET    | `/notifications/:limit?` | Bearer token | Your notifications, newest first: `{ notifications: [...] }`. `limit` is optional (1–50, default 10) |
 | GET    | `/notifications/unread-count` | Bearer token | `{ unreadCount }` |
 | POST   | `/notifications/read/:notificationID` | Bearer token | Mark one of your notifications as read: 204, or 404 if it doesn't exist or isn't yours |

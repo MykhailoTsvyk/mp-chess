@@ -5,7 +5,7 @@ export default function PrivacyPolicyPage() {
     return (
         <LegalPage
             title="Privacy Policy"
-            updated="December 22, 2026"
+            updated="December 29, 2026"
             intro="ChessMP is a free online chess site run by an individual developer. This page explains what data it collects, why, and who can see it."
         >
             <LegalSection title="What we collect">
@@ -55,16 +55,17 @@ export default function PrivacyPolicyPage() {
 
             <LegalSection title="How long we keep it">
                 <p>
-                    We keep your account data for as long as your account exists. When an account is deleted, its
-                    friends and notifications are deleted too. Finished games stay in the opponents' history,
+                    We keep your account data for as long as your account exists. When we delete an account, its
+                    login sessions, friendships and notifications are deleted too, including the notifications other
+                    players received from it. Finished games stay in the opponents' history,
                     without a link to the deleted account. Email verification links expire after one hour.
                 </p>
             </LegalSection>
 
             <LegalSection title="Your choices">
                 <p>
-                    You can ask for a copy of your data, or ask us to correct or delete it. There is no delete button
-                    in the app yet, so <ContactLink>open an issue on GitHub</ContactLink> with your username. Issues
+                    You can ask for a copy of your data, or ask us to correct or delete it. Accounts can't be changed or
+                    deleted in the app, so <ContactLink>open an issue on GitHub</ContactLink> with your username. Issues
                     are public, so don't include your email address, password or other private details. We may ask you
                     to confirm that the account is yours. Depending on where you live, you may also have the right to
                     complain to your data protection authority.
