@@ -10,7 +10,6 @@ export default function ActivationPage() {
     const {token} = useParams()
     const [status, setStatus] = useState('verifying') // verifying || success || error
     const [apiError, setApiError] = useState('')
-    console.log(token)
 
     const hasCalledApi = useRef(false)
 
@@ -23,18 +22,15 @@ export default function ActivationPage() {
         const activateEmail = async () => {
             try {
                 const res = await api.post(`/activate/${token}`)
-                console.log(res)
 
                 const accessToken = res.data?.accessToken
                 const user = res.data?.user
-                console.log(accessToken)
-                console.log(user)
                 if (accessToken && user) {
                     setStatus('success')
                     login({access: accessToken, user})
                 }
             } catch (e) {
-                console.log(e)
+                console.error(e)
                 setStatus("error")
                 setApiError("Activation error: token is not valid!")
             }
